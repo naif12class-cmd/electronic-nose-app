@@ -64,79 +64,149 @@ def compute_ensemble_probs(row_df):
     probs[3] *= 1.05
     return probs / np.sum(probs)
 
-st.title("🧪 Electronic Nose: Physics-Guided Gas Identification System")
-st.markdown("**Overall Unseen Future Accuracy: 75.72% (4,276 Samples across Batches 8–10)** | Scaled SVM + Sensor Ratios + Neural Network + Dynamic Transient Features.")
+from html import escape
 
-col1, col2 = st.columns([1, 1.3])
+def html(markup):
+    st.markdown(markup, unsafe_allow_html=True)
 
-with col1:
-    sample_idx = st.slider("Untouched Future Sample Index (Batches 8–10)", 0, len(X_test_seq)-1, 0)
-    orig_row = X_test_seq.iloc[[sample_idx]].copy()
-    batch_num = batches_seq.iloc[sample_idx]
-    
-    use_manual = st.checkbox("Enable Manual Override for Top 4 Sensor Features", value=False)
-    f16_in = st.number_input("Feature_16 (Sensor #2 - Desorption Rate)", value=float(orig_row['Feature_16'].iloc[0]), format="%.4f")
-    f9_in = st.number_input("Feature_9 (Sensor #2 - Steady-State)", value=float(orig_row['Feature_9'].iloc[0]), format="%.4f")
-    f68_in = st.number_input("Feature_68 (Sensor #9 - Transient)", value=float(orig_row['Feature_68'].iloc[0]), format="%.4f")
-    f13_in = st.number_input("Feature_13 (Sensor #2 - Adsorption Rate)", value=float(orig_row['Feature_13'].iloc[0]), format="%.4f")
+html("""
+<style>
+.stApp {background:#f2f7f8;color:#173549}
+.stMainBlockContainer,.block-container {max-width:1200px;padding:4.6rem 3% 3rem}
+[data-testid=stVerticalBlockBorderWrapper], [data-testid=stVerticalBlock][style*="border: 1px"] {background:white;border-radius:20px!important}
+.stApp [data-testid=stWidgetLabel] p,.stApp h3,.stApp .stTabs button p {color:#18374c;font-weight:600}
+.stApp [data-testid=stCaptionContainer] p {color:#486377}
+.stApp h3{font-size:1.22rem;padding:0}
+.stApp button {transition:transform .18s}
+.stApp button:hover {transform:translateY(-2px)}
+.hero,.result,.scoreline,.bench{font-family:Inter,system-ui,sans-serif}
+.hero,.result,.line,.scoreline{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.hero {background:linear-gradient(110deg,#12334b,#105b64);border-radius:23px;padding:28px 34px;color:white;position:relative;overflow:hidden}
+.hero h1 {color:white;font-size:clamp(28px,4vw,40px);letter-spacing:-1px;padding:4px 0}
+.hero small,.tag{font-size:12px;letter-spacing:1.6px;font-weight:700;color:#93e5d5}
+.hero span{color:#daeeef;font-size:16px}
+.wave{display:flex;align-items:center;gap:5px;height:100px}
+.wave i{display:block;width:4px;border-radius:4px;background:#8ee8d7;animation:pulse 3.6s ease-in-out infinite alternate}
+@keyframes pulse{to{transform:scaleY(.42);opacity:.55}}
+.tag{color:#126d68}
+.result{background:#e2f5f0;border-radius:18px;padding:22px;flex-wrap:wrap;color:#123d43}
+.gas{font-size:clamp(24px,3vw,34px);font-weight:700;letter-spacing:-.8px}
+.ring{width:112px;height:112px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#108378 var(--p),#c1e4dd 0);animation:appear .5s ease-out}
+.ring div{border-radius:50%;width:94px;height:94px;background:#f7fffc;display:grid;place-content:center;text-align:center;font-size:13px}
+.ring b{font-size:23px}
+.scoreline{font-size:16px;margin:10px 0 5px;color:#173549}
+.track{background:#e7eef3;border-radius:6px;overflow:hidden}
+.track i{height:9px;display:block;transform-origin:left;border-radius:6px;animation:grow .65s ease-out}
+@keyframes grow{from{transform:scaleX(0)}}
+@keyframes appear{from{opacity:.4;transform:scale(.93)}}
+.bench{padding:18px;background:white;border-radius:16px;color:#173549}
+@media(max-width:760px){.hero{padding:22px}.wave{display:none}.result{padding:16px}.ring{zoom:.85}}
+@media(prefers-reduced-motion:reduce){.stApp *{animation:none!important;transition:none!important;transform:none!important}}
+</style>
+""")
+wave = ''.join(f'<i style="height:{h}%;animation-delay:-{j*.12}s"></i>'
+               for j,h in enumerate([7,12,20,32,25,13,9,17,45,70,96,72,46,25,12,7,14,29,54,85,67,40,22,14,8,15,27,44,34,19,10,6]))
+html(f'<div class="hero"><div><small>GAS ANALYSIS &nbsp; / &nbsp; RESEARCH LAB</small><h1>Electronic Nose</h1><span>Physics-guided gas identification</span></div><div class="wave" aria-hidden="true">{wave}</div></div>')
 
-with col2:
-    orig_probs = compute_ensemble_probs(orig_row)
-    orig_top_idx = int(np.argmax(orig_probs))
-    orig_pred_id = int(seq_model.classes_[orig_top_idx])
-    orig_conf = orig_probs[orig_top_idx] * 100
+def bars(items):
+    out = ''
+    for i,(title,value) in enumerate(items):
+        color = '#0a8379' if i==0 else '#7595bd'
+        out += (f'<div class="scoreline"><span>{escape(title)}</span><b>{value:.2f}%</b></div>'
+                f'<div class="track"><i style="width:{value}%;background:{color}"></i></div>')
+    html(out)
 
-    row = orig_row.copy()
-    actual_gas = f"{gas_labels[y_test_seq.iloc[sample_idx]]} [Batch {batch_num}]"
+analysis, benchmark, about = st.tabs(["Sample analysis", "Performance", "About"])
+state = st.session_state
+state.setdefault("sample",0)
+last = len(X_test_seq)-1
 
-    if use_manual:
-        row['Feature_16'] = f16_in
-        row['Feature_9'] = f9_in
-        row['Feature_68'] = f68_in
-        row['Feature_13'] = f13_in
-        actual_gas = f"Manual Override on Sample #{sample_idx} [Batch {batch_num}]"
-        probs = compute_ensemble_probs(row)
-    else:
-        probs = orig_probs
+def step(delta):
+    state.sample = max(0,min(last,state.sample+delta))
 
-    sorted_indices = np.argsort(probs)[::-1]
-    top1_idx, top2_idx = int(sorted_indices[0]), int(sorted_indices[1])
-    pred_id = int(seq_model.classes_[top1_idx])
-    second_id = int(seq_model.classes_[top2_idx])
-    top1_prob = probs[top1_idx] * 100
-    top2_prob = probs[top2_idx] * 100
-    margin = top1_prob - top2_prob
+features = {16:"Sensor 2 · Desorption rate",9:"Sensor 2 · Steady state",
+            68:"Sensor 9 · Transient",13:"Sensor 2 · Adsorption rate"}
 
-    st.metric("Ground Truth & Time Batch", actual_gas)
-    st.metric("Predicted Hazardous Gas", gas_labels[pred_id], f"{top1_prob:.1f}% Confidence")
-    st.info(f"**Benchmark Reliability:** {gas_reliability_notes[pred_id]}")
+def reset():
+    for n in features:
+        state.pop(f"reading{n}",None)
 
-    # Diagnostic Interpretation
-    explanation_lines = []
-    if margin < 25.0:
-        pair_key = frozenset([pred_id, second_id])
-        reason = pair_explanations.get(pair_key, f"Sample lies near decision boundary in Batch {batch_num}.")
-        explanation_lines.append(f"⚠️ **Close Competition ({gas_labels[pred_id]}: {top1_prob:.1f}% vs {gas_labels[second_id]}: {top2_prob:.1f}%):** {reason}")
-    elif top1_prob >= 80.0:
-        explanation_lines.append(f"✅ **Clear Chemical Signature ({top1_prob:.1f}%):** Strong separation with minimal cross-gas interference.")
-    else:
-        explanation_lines.append(f"ℹ️ **Moderate Confidence ({top1_prob:.1f}%):** Dominant match is {gas_labels[pred_id]}, secondary is {gas_labels[second_id]} ({top2_prob:.1f}%).")
+with analysis:
+    left,right = st.columns([.85,1.35],gap="medium")
+    with left, st.container(border=True):
+        st.subheader("Test sample")
+        idx = st.number_input(f"Sample index · 0 to {last:,}",0,last,key="sample",step=1)
+        a,b = st.columns(2)
+        a.button("← Previous",on_click=step,args=(-1,),disabled=idx==0,width="stretch")
+        b.button("Next →",on_click=step,args=(1,),disabled=idx==last,width="stretch")
+        if state.get("previous") != idx:
+            reset()
+            state.previous = idx
+        original = X_test_seq.iloc[[idx]].copy()
+        row = original.copy()
+        batch = batches_seq.iloc[idx]
+        st.divider()
+        st.subheader("Sensor features")
+        manual = st.toggle("Edit readings",on_change=reset)
+        if manual:
+            st.caption("Press Enter to update. Changing samples clears edits.")
+        for n,title in features.items():
+            col = f"Feature_{n}"
+            v = float(original[col].iloc[0])
+            if manual:
+                row[col] = st.number_input(title,value=v,format="%.4f",key=f"reading{n}")
+            else:
+                html(f'<div class="scoreline"><span>{title}</span><b>{v:,.4f}</b></div>')
+        if manual:
+            st.button("Reset readings",on_click=reset)
+        st.caption("4 of 128 features shown · Batches 8–10")
 
-    if use_manual:
-        delta_f16 = f16_in - float(orig_row['Feature_16'].iloc[0])
-        delta_f68 = f68_in - float(orig_row['Feature_68'].iloc[0])
-        if pred_id != orig_pred_id:
-            explanation_lines.append(f"🔀 **Prediction Shifted by Override:** ΔFeature_16={delta_f16:+.1f}, ΔFeature_68={delta_f68:+.1f} shifted class from {gas_labels[orig_pred_id]} ({orig_conf:.1f}%) to {gas_labels[pred_id]} ({top1_prob:.1f}%).")
+    with right, st.container(border=True):
+        base = compute_ensemble_probs(original)
+        probs = compute_ensemble_probs(row) if manual else base
+        order = np.argsort(probs)[::-1]
+        ids = seq_model.classes_
+        first,second = order[:2]
+        pred,runner = int(ids[first]),int(ids[second])
+        score = float(probs[first])*100
+        truth = int(y_test_seq.iloc[idx])
+        name,formula = gas_labels[pred].split(' (')
+        formula = formula[:-1].translate(str.maketrans('0123456789','₀₁₂₃₄₅₆₇₈₉'))
+        mode = "Simulation" if manual else "Test prediction"
+        html(f'<div class="result"><div><div class="tag">{mode.upper()} · BATCH {batch}</div><div class="gas">{name}</div>{formula} &nbsp; · &nbsp; Sample #{idx}</div><div class="ring" style="--p:{score}%"><div><b>{score:.1f}%</b>Confidence</div></div></div>')
+        if manual:
+            old = int(np.argmax(base))
+            st.write(f"Original prediction · **{gas_labels[ids[old]]}** ({base[old]:.1%})")
+            st.caption(f"Score change for {name}  {score-100*base[first]:+.2f} percentage points")
         else:
-            explanation_lines.append(f"🎚️ **Confidence Adjusted ({top1_prob - orig_conf:+.1f}%):** Shifted from {orig_conf:.1f}% to {top1_prob:.1f}% while the remaining 124 features anchored {gas_labels[pred_id]}.")
+            status = "Match" if pred==truth else "Mismatch"
+            st.write(f"**{status}**  ·  Reference gas  **{gas_labels[truth]}**")
+        st.subheader("Gas probabilities")
+        bars([(gas_labels[ids[i]],float(probs[i])*100) for i in order])
+        gap = score-100*probs[second]
+        if gap < 25:
+            st.warning(f"Close result · {gap:.1f} points separate the top two gases. " +
+                       pair_explanations.get(frozenset([pred,runner]),"Review the sensor readings."))
+        else:
+            st.caption(f"{'Strong' if score>=80 else 'Moderate'} model confidence · {gap:.1f} points ahead of {gas_labels[runner]}.")
+        with st.expander("Performance for this gas"):
+            st.write(gas_reliability_notes[pred])
+        st.download_button("Download results ↓",pd.DataFrame({
+            "Sample":idx,"Batch":batch,"Mode":mode,"Gas":[gas_labels[ids[i]] for i in order],
+            "Probability (%)":[round(probs[i]*100,5) for i in order],
+            **{k:[row[k].iloc[0]]*len(ids) for k in row.columns if k in [f"Feature_{n}" for n in features]}
+        }).to_csv(index=False),f"sample_{idx}.csv","text/csv")
 
-    st.warning("\n\n".join(explanation_lines))
-
-    prob_df = pd.DataFrame({
-        "Gas": [gas_labels[c] for c in seq_model.classes_],
-        "Probability (%)": [round(float(p)*100, 2) for p in probs]
-    }).sort_values("Probability (%)", ascending=False)
-    st.bar_chart(prob_df.set_index("Gas"))
-
-st.markdown("### 📊 Per-Gas Model Benchmark (Evaluated on Unseen Future Batches 8–10)")
-st.dataframe(gas_metrics_df, use_container_width=True, hide_index=True)
+with benchmark:
+    html('<div class="bench"><div class="tag">HELD-OUT TEST SET</div><div class="gas">75.72% accuracy</div>4,276 samples · Batches 8–10 · 6 gases</div>')
+    with st.container(border=True):
+        metric = st.radio("Compare gases by",["F1-Score","Precision","Recall"],horizontal=True)
+        column = next(c for c in gas_metrics_df if metric in c)
+        bars(sorted([(g,float(s.rstrip("%"))) for g,s in zip(gas_metrics_df.Gas,gas_metrics_df[column])], key=lambda x:-x[1]))
+        st.dataframe(gas_metrics_df,hide_index=True,width="stretch")
+    st.caption("Reported evaluation results are fixed. Editing a sample does not retrain the model or change these metrics.")
+with about:
+    st.subheader("Explore the electronic nose")
+    st.write("Choose a recorded sample to compare the prediction with its reference label. Turn on Edit readings to simulate changes in four sensor features.")
+    st.write("The model combines a scaled SVM (35%), sensor ratios (25%), a neural network (20%) and dynamic features (20%). Ethanol and acetaldehyde scores are adjusted before normalization.")
+    st.write("Confidence describes the model’s score for one sample. Accuracy measures correct predictions across the test set. This research demo uses stored data and cannot monitor live gas exposure.")
